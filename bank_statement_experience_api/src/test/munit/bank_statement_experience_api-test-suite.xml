@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit" xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools  http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+	<munit:config name="bank_statement_experience_api-test-suite.xml" />
+	<munit:test name="flow-success-with-files-test" doc:id="2415f4d2-6ffd-4184-918e-c06fd521cf70" description="Verifies that when files are found, parallel-foreach fires HTTP request and final transform returns SUCCESS">
+<munit:behavior>
+<munit-tools:mock-when doc:name="Mock file list" doc:id="69a3087f-9272-4af5-a5ce-ddc41f7e9c51" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:payload value="#[[ { attributes: { fileName: 'statement1.csv' }, payload: 'file content 1' }, { attributes: { fileName: 'statement2.csv' }, payload: 'file content 2' } ]]"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+<munit-tools:mock-when doc:name="Mock HTTP request" doc:id="ca2a386b-6572-41af-894e-e45842ab6ab6" processor="http:request">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:payload value="#[{ status: 'inserted'}]"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="725beff0-a435-4d31-97b7-a9121bd0a415" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:assert-that doc:name="Assert status is SUCCESS" doc:id="a1216e41-5bd7-452c-bfa4-3fe82a9e154e" expression="#[payload.status]" is="#[MunitTools::equalTo('SUCCESS')]"/>
+<munit-tools:assert-that doc:name="Assert message is correct" doc:id="89071fdc-c23b-4aae-abaa-6b46be689f5d" expression="#[payload.message]" is="#[MunitTools::equalTo('Flow completed successfully')]"/>
+<munit-tools:verify-call doc:name="Verify HTTP called twice" doc:id="ba7ef341-43dd-4a5c-9842-1cf8f43b7261" processor="http:request" times="2">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+<!--  ✅ TEST 2: No files found — otherwise branch, HTTP never called
+         The ee:transform does payload.attributes.fileName so we must return
+         items with an attributes.fileName field; the transform produces []
+         which sizeOf correctly evaluates to 0  -->
+<munit:test name="flow-no-files-test" doc:id="fc990ee9-3b90-4d7f-ba9b-f7554d496f43" description="Verifies that when no files are found, the otherwise branch runs and HTTP is never called">
+<munit:behavior>
+<!--  Return empty list — ee:transform maps over it producing []  -->
+<munit-tools:mock-when doc:name="Mock file list empty" doc:id="53b01440-dfd2-43cd-a644-f84de6936c34" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<!--  Must be an array so ee:transform (payload.attributes.fileName) produces []
+                         and sizeOf([]) == 0 is valid  -->
+<munit-tools:payload value="#[[] as Array]"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="b0547819-cc48-4f07-9b7d-e2a035141754" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:assert-that doc:name="Assert status is SUCCESS" doc:id="bc202a91-9827-4872-95b3-6b83dab0318d" expression="#[payload.status]" is="#[MunitTools::equalTo('SUCCESS')]"/>
+<munit-tools:verify-call doc:name="Verify HTTP NOT called" doc:id="fc0326a2-5d7e-4662-9097-34454f3e9d69" processor="http:request" times="0">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+<!--  ❌ TEST 3: FILE:CONNECTIVITY error  -->
+<munit:test name="file-connectivity-error-test" doc:id="bdac1322-43ea-4eff-a93b-3cad997b82d9" description="Verifies that FILE:CONNECTIVITY error triggers the file error handler" expectedErrorType="FILE:CONNECTIVITY">
+<munit:behavior>
+<munit-tools:mock-when doc:name="Mock file connectivity error" doc:id="e87e801e-2c11-4a16-b5ca-4af7b696d1db" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:error typeId="FILE:CONNECTIVITY"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="a8db9553-5055-4fb0-b454-55bc9afc20ac" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:verify-call doc:name="Verify HTTP NOT called" doc:id="48f5916e-592e-4f15-87a7-6a72be946efe" processor="http:request" times="0">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+<!--  ❌ TEST 4: HTTP:CONNECTIVITY error
+         parallel-foreach wraps child errors as MULE:COMPOSITE_ROUTING,
+         which then hits the ANY handler (since HTTP:CONNECTIVITY,HTTP:TIMEOUT
+         only match the direct error, not the wrapper). The ANY logger now
+         works correctly after the main flow fix.  -->
+<munit:test name="http-connectivity-error-test" doc:id="7e82a513-ed32-49a2-a846-142b483e27d7" description="Verifies that HTTP:CONNECTIVITY inside parallel-foreach produces MULE:COMPOSITE_ROUTING" expectedErrorType="MULE:COMPOSITE_ROUTING">
+<munit:behavior>
+<munit-tools:mock-when doc:name="Mock file list success" doc:id="a0e43029-1616-46c4-9840-b1027dfa74f8" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:payload value="#[[ { attributes: { fileName: 'statement1.csv' }, payload: 'file content 1' } ]]"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+<munit-tools:mock-when doc:name="Mock HTTP connectivity error" doc:id="5d9f4e2b-e3a1-4d45-9cb6-470599767c1d" processor="http:request">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:error typeId="HTTP:CONNECTIVITY"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="13c12866-264d-41dc-9efe-dd2a1a7c4599" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:verify-call doc:name="Verify HTTP attempted once" doc:id="381c90f0-e8d0-4b8f-8820-e48f45ef5350" processor="http:request" times="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+<!--  ❌ TEST 5: HTTP:TIMEOUT error — also wraps as MULE:COMPOSITE_ROUTING  -->
+<munit:test name="http-timeout-error-test" doc:id="431ae2bd-f903-4092-aa71-30e4f617b66f" description="Verifies that HTTP:TIMEOUT inside parallel-foreach produces MULE:COMPOSITE_ROUTING" expectedErrorType="MULE:COMPOSITE_ROUTING">
+<munit:behavior>
+<munit-tools:mock-when doc:name="Mock file list success" doc:id="acc6c163-7406-438d-8d8c-8bfc7caa1832" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:payload value="#[[ { attributes: { fileName: 'statement1.csv' }, payload: 'file content 1' } ]]"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+<munit-tools:mock-when doc:name="Mock HTTP timeout error" doc:id="c2f606e2-4ffc-4a4b-a14c-8b24e3067a7f" processor="http:request">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:error typeId="HTTP:TIMEOUT"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="3bd9453c-2204-4a45-869c-d1ceebe9e445" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:verify-call doc:name="Verify HTTP attempted once" doc:id="415c7565-d1fb-4bc3-b263-f7d9149d12ce" processor="http:request" times="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+<!--  ❌ TEST 6: Unexpected ANY error — thrown directly from file:list,
+         not wrapped by parallel-foreach, so it hits ANY as MULE:UNKNOWN  -->
+<munit:test name="unexpected-error-test" doc:id="563b54f7-247c-453e-98ac-753eb8771a7f" description="Verifies that an unexpected error triggers the ANY error handler" expectedErrorType="MULE:UNKNOWN">
+<munit:behavior>
+<munit-tools:mock-when doc:name="Mock unexpected error" doc:id="29d4b2ee-b359-401f-8ad3-d3607e040309" processor="file:list">
+<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="List" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="b334cc54-b3e4-46c6-9201-94531c456a43" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+<munit-tools:error typeId="MULE:UNKNOWN"/>
+</munit-tools:then-return>
+</munit-tools:mock-when>
+</munit:behavior>
+<munit:execution>
+<flow-ref doc:name="Flow-ref to bank_statement_experience_apiFlow" doc:id="2315da6b-7d0f-4798-a212-a7f0dc0eda14" name="bank_statement_experience_apiFlow"/>
+</munit:execution>
+<munit:validation>
+<munit-tools:verify-call doc:name="Verify HTTP NOT called" doc:id="abcd2915-a38c-415c-864b-50f714a0f76e" processor="http:request" times="0">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="de1376f4-c44c-4546-9fd2-33b716844600" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+
+</munit-tools:verify-call>
+</munit:validation>
+</munit:test>
+
+</mule>

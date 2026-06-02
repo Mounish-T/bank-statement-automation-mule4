@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:email="http://www.mulesoft.org/schema/mule/email"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd 
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd ">
+	<http:listener-config name="bank-statement-system-api-httpListenerConfig">
+		<http:listener-connection host="0.0.0.0" port="8083" />
+	</http:listener-config>
+	<apikit:config name="bank-statement-system-api-config" api="resource::5b29fadd-25f9-4b49-b156-0a934b3f2a0d:bank-statement-system-api:2.0.0:raml:zip:bank-statement-system-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="071eb641-43b4-4343-a79d-61a92e5226f1">
+		<db:my-sql-connection host="127.0.0.1" port="3306" user="<db_user>" password="<db_password>" database="banking"/>
+	</db:config>
+	<email:smtp-config name="Email_SMTP" doc:name="Email SMTP" doc:id="4e70a9f7-53e2-4fdc-a9ed-19ff1083c267">
+		<email:smtp-connection host="smtp.gmail.com" port="587" user="<smtp_user_email>" password="<smtp_app_password>">
+			<email:properties>
+				<email:property key="mail.smtp.starttls.enable" value="true"/>
+			</email:properties>
+		</email:smtp-connection>
+	</email:smtp-config>
+	<flow name="bank-statement-system-api-main" doc:id="70a3fd92-b926-4739-b2fd-f7945f3213c8">
+		<http:listener config-ref="bank-statement-system-api-httpListenerConfig" path="/api/*">
+			<http:response statusCode="#[vars.httpStatus default 200]">
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:response>
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body>#[payload]</http:body>
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:error-response>
+		</http:listener>
+		<apikit:router config-ref="bank-statement-system-api-config"/>
+		<error-handler>
+			<on-error-propagate type="APIKIT:BAD_REQUEST">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Bad request"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">400</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_FOUND">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Resource not found"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">404</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Method not allowed"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">405</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_ACCEPTABLE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Not acceptable"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">406</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Unsupported media type"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">415</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_IMPLEMENTED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Not Implemented"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">501</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="bank-statement-system-api-console">
+		<http:listener config-ref="bank-statement-system-api-httpListenerConfig" path="/console/*">
+			<http:response statusCode="#[vars.httpStatus default 200]">
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:response>
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body>#[payload]</http:body>
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:error-response>
+		</http:listener>
+		<apikit:console config-ref="bank-statement-system-api-config"/>
+		<error-handler>
+			<on-error-propagate type="APIKIT:NOT_FOUND">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Resource not found"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">404</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="get:\send:bank-statement-system-api-config">
+		<logger level="INFO" doc:name="Logger" doc:id="677956dc-58b0-4bba-be6d-dff02df896da" message="Started sending Account summary to Account user"/>
+		<db:select doc:name="Select" doc:id="5b35c14c-c22a-462d-a506-b8b90b0b7a1d" config-ref="Database_Config">
+			<db:sql><![CDATA[ SELECT * FROM transactions WHERE account_number = :account_number ]]>
+			</db:sql>
+			<db:input-parameters><![CDATA[#[{ 
+	"account_number" : attributes.queryParams.account_number 
+}]]]>
+			</db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message">
+			<ee:message>
+				<ee:set-payload>
+					<![CDATA[ %dw 2.0 output application/java --- { account_number : payload[0].account_number default "UNKNOWN", total_transactions : sizeOf(payload), total_debit : sum(payload map (if ($.debit == null or $.debit == "") 0 else $.debit as Number)), total_credit : sum(payload map (if ($.credit == null or $.credit == "") 0 else $.credit as Number)), closing_balance : payload[-1].balance default 0, date : now() as Date as String } ]]>
+				</ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="7a3509f3-2dbe-4ab1-99d1-4576e45511f3">
+			<ee:message>
+				<ee:set-payload>
+					<![CDATA[ %dw 2.0 output text/plain --- "Dear Account Holder, We hope this message finds you well. Please find below your account transaction summary for today. ═══════════════════════════════════════ DAILY ACCOUNT SUMMARY REPORT ═══════════════════════════════════════ Account Number : " ++ payload.account_number ++ " Report Date : " ++ payload.date ++ " ─────────────────────────────────────── TRANSACTION OVERVIEW ─────────────────────────────────────── Total Transactions : " ++ (payload.total_transactions as String) ++ " Total Debits : INR " ++ (payload.total_debit as String) ++ " Total Credits : INR " ++ (payload.total_credit as String) ++ " Closing Balance : INR " ++ (payload.closing_balance as String) ++ " ─────────────────────────────────────── This is an auto-generated report from the Bank Statement Processing System. Please do not reply to this email. For any queries, please contact your branch or call our customer support. Thank you for banking with us. Warm Regards, Bank Statement Processing Team " ]]>
+				</ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<email:send doc:name="Send" doc:id="38a70cd6-97d2-4c3a-939f-126fde43fafd" config-ref="Email_SMTP" fromAddress="<sender_email>" subject="Daily Account Summary Report">
+			<email:to-addresses>
+				<email:to-address value="<recipient_email>"/>
+			</email:to-addresses>
+		</email:send>
+		<logger level="INFO" doc:name="Logger" doc:id="b3711774-c0e0-4930-bb8e-1fd4870152bd" message="Email sent."/>
+		<error-handler>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="fd977080-abe8-4898-8228-bcde6eb52432" type="DB:CONNECTIVITY, DB:QUERY_EXECUTION">
+				<logger level="ERROR" doc:name="Logger" doc:id="2b6f664c-c5f2-463e-a44b-a35bf4034683" message="Database error occurred: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="adaad8a0-cb0f-498d-a810-6077bdc3b178">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "Database error while fetching transactions", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="fccde1ec-43fb-4cbe-bb82-7792cc3d482c" type="EMAIL:CONNECTIVITY, EMAIL:SEND">
+				<logger level="ERROR" doc:name="Logger" doc:id="d41f5d1d-143c-4f1c-8a30-fd731d5c7fde" message="Email sending failed: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="632df8ce-6d0a-4216-b11e-a0ce9c3a15f8">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "Failed to send email", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="dc35de7e-82a7-4f4f-aba2-c85fee3131cf" type="ANY">
+				<logger level="ERROR" doc:name="Logger" doc:id="3aa56229-595b-44c8-99e9-07fb65ed94b2" message="Unexpected error: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="69bc362e-3f3c-45bb-bf97-58f819da7bcb">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "Unexpected system error", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+</mule>

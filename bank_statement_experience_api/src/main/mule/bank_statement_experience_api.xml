@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<file:config name="File_Config" doc:name="File Config" doc:id="90089805-a72d-45f5-a0ec-c5d06476c042">
+		<file:connection workingDir="<transactions_folder_path>"/>
+	</file:config>
+	<http:request-config name="HTTP_Request_config" doc:name="HTTP Request config" doc:id="5bc89558-3099-4ff4-91ec-5d435ac7fa5e">
+		<http:request-connection host="0.0.0.0" port="8082"/>
+	</http:request-config>
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="4e3741ed-ffb8-450a-9c9b-be938b8ad891" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<flow name="bank_statement_experience_apiFlow" doc:id="86348213-fcbe-4a74-9adc-e8013ad68e87">
+		<!-- [STUDIO:"Scheduler"]<scheduler doc:name="Scheduler" doc:id="3244e9ce-a29e-4f2c-aea4-afae8081618b">
+			<scheduling-strategy>
+				<cron expression="0 0 3 * * ?" />
+			
+</scheduling-strategy>
+		</scheduler> [STUDIO] -->
+		<http:listener doc:name="Listener" doc:id="55244579-a414-42e1-a32a-a589b9dd2ba1" config-ref="HTTP_Listener_config" path="trigger-automation"/>
+		<logger level="INFO" doc:name="Logger" doc:id="49c412aa-7b55-4617-beb1-a84e743864ee" message="#['Flow Started at : ' ++ now() as String {format: 'yyyy-MM-dd HH:mm:ss'}]"/>
+		<file:list doc:name="List" doc:id="b334cc54-b3e4-46c6-9201-94531c456a43" config-ref="File_Config" directoryPath="<transactions_folder_path>"/>
+		<ee:transform doc:name="Transform Message" doc:id="772c6f6d-39ca-4f64-9713-62ec3f5d50ce">
+			<ee:message>
+				<ee:set-payload><![CDATA[ %dw 2.0 
+ output application/json 
+ --- 
+ payload map $.attributes.fileName ]]>
+				</ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="e5c351d4-4c83-40e4-be1c-04d015bfdfb6" message="#[payload]"/>
+		<choice doc:name="Choice" doc:id="02ac9b47-0606-4c98-b441-ad5f4948bfa8">
+			<when expression="#[sizeOf(payload)>0]">
+				<parallel-foreach doc:name="Parallel For Each" doc:id="3b4b6283-a463-4cec-b548-c24da4e6b438" maxConcurrency="5">
+					<http:request doc:name="Request" doc:id="de1376f4-c44c-4546-9fd2-33b716844600" config-ref="HTTP_Request_config" path="/api/insert" method="POST"/>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Logger" doc:id="7e83de1e-9487-4eb6-971e-4d6bfb7108da" message="No files Found So Flow Ended"/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Transform Message" doc:id="e70ad196-adad-48b1-a405-b579c371768d">
+			<ee:message>
+				<ee:set-payload><![CDATA[ %dw 2.0 
+ output application/json --- 
+ { 
+ 	status : "SUCCESS", 
+ 	message : "Flow completed successfully", 
+ 	time : now() as String {format: "yyyy-MM-dd"}
+ } ]]>
+				</ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler>
+			<on-error-propagate type="FILE:CONNECTIVITY">
+				<logger level="ERROR" message="#['File read error: ' ++ error.description]"/>
+			</on-error-propagate>
+			<on-error-propagate type="ANY">
+				<logger level="ERROR" message="#['Unexpected error: ' ++ (error.errorType.namespace as String) ++ ' - ' ++ error.description]"/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+
+</mule>

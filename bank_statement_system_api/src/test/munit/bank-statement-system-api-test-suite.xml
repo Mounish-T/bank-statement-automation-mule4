@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools  http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+	<munit:config name="bank-statement-system-api-test-suite.xml" />
+	<munit:test name="send-email-success-test" doc:id="2e02105b-ec54-4996-8ae3-7ed781687858" description="Verifies that when DB returns transactions, email:send is called exactly once">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock when" doc:id="e088223b-d55f-4d70-8d94-63612e3bc869" processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="Select" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="5b35c14c-c22a-462d-a506-b8b90b0b7a1d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[ { account_number: '12345', debit: 100, credit: 0, balance: 900 }, { account_number: '12345', debit: 0, credit: 200, balance: 1100 } ]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock when" doc:id="e2858167-8ab2-4eb8-9e43-ff1450e1dab4" processor="email:send">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="Send" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="38a70cd6-97d2-4c3a-939f-126fde43fafd" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event" doc:id="5ac15688-3a88-45f7-8cf7-c43cf2c1000a">
+				<munit:attributes value="#[{ queryParams: { account_number: '12345' } }]" />
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to get:\send:bank-statement-system-api-config" doc:id="d65136d8-0c64-4d7f-be3d-9576393a069d" name="get:\send:bank-statement-system-api-config" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:verify-call doc:name="Verify email sent once" doc:id="93391408-11de-4a3d-b0f7-34c6b9028c50" processor="email:send" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="Send" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="38a70cd6-97d2-4c3a-939f-126fde43fafd" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="db-error-test" doc:id="526b626c-cfdc-48cc-9f90-8bd9773f8721" description="Verifies that when db:select throws DB:CONNECTIVITY, the error handler sets the correct payload and email:send is never called" expectedErrorType="DB:CONNECTIVITY">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock when" doc:id="c52cf859-2ffb-4e97-8366-20b423fc18a4" processor="db:select">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Select" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="5b35c14c-c22a-462d-a506-b8b90b0b7a1d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="DB:CONNECTIVITY"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event" doc:id="99757ebe-32af-46cb-b761-29f36b4c5011">
+				<munit:attributes value="#[{ queryParams: { account_number: '12345' } }]"/>
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to get:\send:bank-statement-system-api-config" doc:id="78540dfa-94f1-460f-afd9-a4bcfd99e77c" name="get:\send:bank-statement-system-api-config"/>
+		</munit:execution>
+		<munit:validation>
+			<!--  The error handler sets payload to a JSON error object before propagating  -->
+			<munit-tools:assert-that doc:name="Assert DB error message in payload" doc:id="400d2f29-34ea-457d-9c86-07ef4f172ef1" expression="#[payload.message]" is="#[MunitTools::equalTo('Database error while fetching transactions')]"/>
+			<!--  Email must never be called when DB fails  -->
+			<munit-tools:verify-call doc:name="Verify email NOT sent" doc:id="8c56742d-12f3-44d0-ae45-2e7cbb7cd895" processor="email:send" times="0">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Send" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="38a70cd6-97d2-4c3a-939f-126fde43fafd" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="email-send-error-test" doc:id="7f2a39a4-94f9-40ba-a390-e06258731c94" description="Verifies that when email:send fails, the error handler sets the correct payload" expectedErrorType="EMAIL:SEND">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock DB select success" doc:id="7bb6e725-286b-43b8-a877-849a80ca7342" processor="db:select">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Select" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="5b35c14c-c22a-462d-a506-b8b90b0b7a1d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[ { account_number: '12345', debit: 50, credit: 0, balance: 950 } ]]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<!--  Mock email:send to throw EMAIL:SEND  -->
+			<munit-tools:mock-when doc:name="Mock email send failure" doc:id="fb91a7b6-0f12-4276-9d14-6298292ca54c" processor="email:send">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Send" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="38a70cd6-97d2-4c3a-939f-126fde43fafd" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="EMAIL:SEND"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event" doc:id="5ad24b03-8eb7-43de-ad89-1c7d50e88fb9">
+				<munit:attributes value="#[{ queryParams: { account_number: '12345' } }]"/>
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to get:\send:bank-statement-system-api-config" doc:id="0bb32d0b-6835-4cc3-acc3-5ca486fdca7c" name="get:\send:bank-statement-system-api-config"/>
+		</munit:execution>
+		<munit:validation>
+			<!--  The error handler sets payload to a JSON error object before propagating  -->
+			<munit-tools:assert-that doc:name="Assert email error message in payload" doc:id="cf091948-d99b-49d0-8f95-8de1be38ed39" expression="#[payload.message]" is="#[MunitTools::equalTo('Failed to send email')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="unexpected-error-test" doc:id="964db8c8-803e-4e42-926c-903849e6fc4f" description="Verifies that an unexpected error triggers the ANY handler and sets the correct payload" expectedErrorType="MULE:UNKNOWN">
+		<munit:behavior>
+			<!--  Mock db:select to throw an unexpected error type not covered by DB or EMAIL handlers  -->
+			<munit-tools:mock-when doc:name="Mock unexpected error" doc:id="8cc1adf2-10b6-4cf9-8caa-6c45f3ecf472" processor="db:select">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Select" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="5b35c14c-c22a-462d-a506-b8b90b0b7a1d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="MULE:UNKNOWN"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event" doc:id="603c3b50-f2be-44b1-a9c0-9dbd4de7708e">
+				<munit:attributes value="#[{ queryParams: { account_number: '12345' } }]"/>
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to get:\send:bank-statement-system-api-config" doc:id="12b82f76-1fa8-4a74-b00d-8f2eeb805d48" name="get:\send:bank-statement-system-api-config"/>
+		</munit:execution>
+		<munit:validation>
+			<!--  The ANY handler sets payload to "Unexpected system error" before propagating  -->
+			<munit-tools:assert-that doc:name="Assert unexpected error message in payload" doc:id="1f530964-ce2b-42a9-abf6-bc6ac99afef3" expression="#[payload.message]" is="#[MunitTools::equalTo('Unexpected system error')]"/>
+			<!--  Email must never be called for unexpected errors either  -->
+			<munit-tools:verify-call doc:name="Verify email NOT sent" doc:id="a6475ee1-0c30-4ece-a122-627f4d44f88d" processor="email:send" times="0">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Send" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="38a70cd6-97d2-4c3a-939f-126fde43fafd" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="api-kit-router-success-test" doc:id="ddc05fad-1365-4761-8918-651cf5e782bf">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock when" doc:id="514bfbd2-a18a-4d1b-8b24-6ba34b85d126" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[{}]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="cbea3503-4d3a-4bd2-bd14-7dd29348a28c" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:verify-call doc:name="Verify call" doc:id="1f158c67-5fd3-4b41-9e7a-004532f884c6" processor="apikit:router" atLeast="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:BAD_REQUEST" doc:id="7aacbb9a-e508-453e-91cd-619601e6a034" expectedErrorType="APIKIT:BAD_REQUEST">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock when" doc:id="faa5608c-e7dc-4b8b-83b9-55899e6584d2" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:BAD_REQUEST"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="241118b3-88a1-4acd-baa9-d746a9d384e0" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert that" doc:id="ad5235c2-db1d-435b-bdc0-b593789d5c3b" is="#[MunitTools::equalTo('Bad request')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:NOT_FOUND-test" doc:id="74f074ec-f667-4e5c-be86-336f9746298d" expectedErrorType="APIKIT:NOT_FOUND">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router Not Found" doc:id="6651ad67-06db-4b32-a9e6-1be9cc7bec2d" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_FOUND"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="84f605fe-3b50-471e-87bf-341113436aa4" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert Not Found message" doc:id="07a3c66a-d8f4-470d-8ce1-09af735b8d1a" is="#[MunitTools::equalTo('Resource not found')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:METHOD_NOT_ALLOWED-test" doc:id="0d191c85-ff21-41a7-b14c-667fe8fa7455" expectedErrorType="APIKIT:METHOD_NOT_ALLOWED">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router Method Not Allowed" doc:id="a166007d-51fc-437d-8e86-1aaccc7e2b25" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:METHOD_NOT_ALLOWED"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="8bcd3af6-60c4-45f3-8edb-29ed3a011360" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert Method Not Allowed message" doc:id="1eb124d7-dfa5-470c-bb3f-fbc58b650530" is="#[MunitTools::equalTo('Method not allowed')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:NOT_ACCEPTABLE-test" doc:id="099548cd-be4b-4e87-b139-8bbe6f16c321" expectedErrorType="APIKIT:NOT_ACCEPTABLE">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router Not Acceptable" doc:id="80427827-20fb-49ca-9f66-cc197fd33f11" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_ACCEPTABLE"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="50fb3915-83e5-4e6e-bc74-6a2c9c904254" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert Not Acceptable message" doc:id="1d708187-6800-4f0a-b05e-135b0c012177" is="#[MunitTools::equalTo('Not acceptable')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:UNSUPPORTED_MEDIA_TYPE-test" doc:id="c021c47d-2309-41aa-8ef2-819cca82889c" expectedErrorType="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router Unsupported Media Type" doc:id="3adfb5aa-e5a2-4446-8e1d-637b07f0dbf5" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:UNSUPPORTED_MEDIA_TYPE"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="4bb76073-54c1-4022-85ca-727b8cbf447e" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert Unsupported Media Type message" doc:id="b2fc613f-78b5-43ee-9263-1607a4ef75a2" is="#[MunitTools::equalTo('Unsupported media type')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="APIKIT:NOT_IMPLEMENTED-test" doc:id="e89466e2-5fe8-4940-aab9-143a7c435b3f" expectedErrorType="APIKIT:NOT_IMPLEMENTED">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router Not Implemented" doc:id="9081f327-15a7-424e-b0c9-f1e4036c7ba0" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-system-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_IMPLEMENTED"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow Reference" doc:id="a7f75dd2-cb72-4d7e-a04b-82c6782d1f99" name="bank-statement-system-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert Not Implemented message" doc:id="192d0513-e110-4f71-9588-369e32933533" is="#[MunitTools::equalTo('Not implemented')]" expression="#[payload.message]"/>
+		</munit:validation>
+	</munit:test>
+</mule>

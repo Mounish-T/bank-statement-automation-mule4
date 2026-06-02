@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/batch http://www.mulesoft.org/schema/mule/batch/current/mule-batch.xsd 
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd 
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd ">
+	<http:listener-config name="bank-statement-process-api-httpListenerConfig">
+		<http:listener-connection host="0.0.0.0" port="8082" />
+	</http:listener-config>
+	<apikit:config name="bank-statement-process-api-config" api="resource::5b29fadd-25f9-4b49-b156-0a934b3f2a0d:bank-statement-process-api:2.0.0:raml:zip:bank-statement-process-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
+	<file:config name="File_Config" doc:name="File Config" doc:id="c2726bf8-8e2c-45e3-9b0c-ceaa4d76d04e">
+		<file:connection workingDir="<transactions_folder_path>"/>
+	</file:config>
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="22fcaaf1-f09f-4c35-b1ac-3d187f0121e6">
+		<db:my-sql-connection host="127.0.0.1" port="3306" user="<db_user>" password="<db_password>" database="banking"/>
+	</db:config>
+	<file:config name="File_Config1" doc:name="File Config" doc:id="68000f5e-d08f-446e-971a-27f07bccd135">
+		<file:connection workingDir="<failed_records_folder_path>"/>
+	</file:config>
+	<http:request-config name="HTTP_Request_config" doc:name="HTTP Request config" doc:id="ae2754a0-9577-40cb-a9e8-bc2130af38d8">
+		<http:request-connection host="0.0.0.0" port="8083"/>
+	</http:request-config>
+	<flow name="bank-statement-process-api-main">
+		<http:listener config-ref="bank-statement-process-api-httpListenerConfig" path="/api/*" allowedMethods="POST">
+			<http:response statusCode="#[vars.httpStatus default 200]">
+				<http:headers>
+					<![CDATA[ #[vars.outboundHeaders default {}] ]]>
+				</http:headers>
+			</http:response>
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body>
+					<![CDATA[ #[payload] ]]>
+				</http:body>
+				<http:headers>
+					<![CDATA[ #[vars.outboundHeaders default {}] ]]>
+				</http:headers>
+			</http:error-response>
+		</http:listener>
+		<apikit:router config-ref="bank-statement-process-api-config"/>
+		<error-handler>
+			<on-error-propagate type="APIKIT:BAD_REQUEST">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Bad request"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">400</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_FOUND">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Resource not found"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">404</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Method not allowed"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">405</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_ACCEPTABLE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Not acceptable"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">406</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Unsupported media type"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">415</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate type="APIKIT:NOT_IMPLEMENTED">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Not Implemented"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">501</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="bank-statement-process-api-console">
+		<http:listener config-ref="bank-statement-process-api-httpListenerConfig" path="/console/*">
+			<http:response statusCode="#[vars.httpStatus default 200]">
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:response>
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body>#[payload]</http:body>
+				<http:headers>#[vars.outboundHeaders default {}]</http:headers>
+			</http:error-response>
+		</http:listener>
+		<apikit:console config-ref="bank-statement-process-api-config"/>
+		<error-handler>
+			<on-error-propagate type="APIKIT:NOT_FOUND">
+				<ee:transform doc:name="Transform Message">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- {message: "Resource not found"} ]]>
+						</ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus">404</ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="post:\insert:application\json:bank-statement-process-api-config" doc:id="c0bcbaf6-6c07-4bfe-a33d-c567e4d62af4">
+		<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="fc4d637e-59a9-48e8-a7e1-2bf9d5fdf839" message="#[payload&#93;"/> [STUDIO] -->
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="bcf118e9-6a45-4613-8bf4-8c6dee4c29de" variableName="sourceFile"/>
+		<file:read doc:name="Read" doc:id="42f4d500-d758-4f19-88f0-cf9dd9c22be9" config-ref="File_Config" path="#[payload]"/>
+		<ee:transform doc:name="Transform Message" doc:id="dd69fbb8-99ec-4bc8-8101-22cbe5e86d49">
+			<ee:message>
+				<ee:set-payload><![CDATA[ %dw 2.0 
+ output application/java 
+ --- 
+ payload ]]>
+				</ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<batch:job jobName="bank-statement-process-apiBatch_Job" doc:id="3bf370da-4527-43e4-9c1a-372041935ce4" maxFailedRecords="100" blockSize="5" maxConcurrency="2">
+			<batch:process-records>
+				<batch:step name="Batch_Step" doc:id="1d0aebb4-74fb-480b-8d39-2f8f2fad191c">
+					<choice doc:name="Choice" doc:id="b41cfd84-dcac-492c-b07a-ef2d54b0c933">
+						<when expression="#[payload.Transaction_ID == null or payload.Transaction_ID == '' or payload.Account_Number == null or payload.Account_Number == '' or payload.Transaction_Date == null or payload.Transaction_Date == '']">
+							<set-variable value="#[if (payload.Transaction_ID == null or payload.Transaction_ID == '') 'INVALID_TRANSACTION_ID' else if (payload.Account_Number == null or payload.Account_Number == '') 'INVALID_ACCOUNT_NUMBER' else 'INVALID_TRANSACTION_DATE']" doc:name="Set Variable" doc:id="c55680a7-69f6-4f28-879a-2cb1daa3b4b3" variableName="failReason"/>
+							<raise-error doc:name="Raise error" doc:id="b22342d0-d52b-4595-b6df-bb75219c1024" description="#[vars.failReason ++ ' in record: ' ++ payload.Transaction_ID default 'UNKNOWN']" type="RECORD_VALIDATION:INVALID_RECORD_FOUND"/>
+						</when>
+						<otherwise>
+							<logger level="INFO" doc:name="Logger" doc:id="d09fcd96-2a1d-4ea8-a470-894ed80176d2" message="Valid record: #[payload.Transaction_ID]"/>
+						</otherwise>
+					</choice>
+					<batch:aggregator doc:name="Batch Aggregator" doc:id="a8416fb6-3e2d-44f8-a445-44c9c408fa71" size="20">
+						<logger level="INFO" doc:name="Logger" doc:id="4680f250-813a-42f3-83d4-7f01cb4c3a2b" message="#[%dw 2.0 output application/json --- payload]"/>
+						<db:bulk-insert doc:name="Bulk insert" doc:id="9c7fefe4-1ce7-426b-aaa4-fbd77359fef9" config-ref="Database_Config">
+							<db:bulk-input-parameters><![CDATA[#[payload map (item) -> { 
+	"transaction_id" : item.Transaction_ID, 
+	"account_number" : item.Account_Number, 
+	"transaction_date" : item.Transaction_Date, 
+	"value_date" : item.Value_Date, 
+	"description" : item.Description, 
+	"debit" : if (item.Debit == null or item.Debit == "") null else item.Debit as Number, 
+	"credit" : if (item.Credit == null or item.Credit == "") null else item.Credit as Number, 
+	"currency" : item.Currency, 
+	"balance" : (item.Balance default "0") as Number, 
+	"reference_id" : item.Reference 
+}]]]>
+							</db:bulk-input-parameters>
+							<db:sql><![CDATA[ INSERT INTO transactions (transaction_id, account_number, transaction_date, value_date, description, debit, credit, currency, balance, reference_id) VALUES(:transaction_id, :account_number, :transaction_date, :value_date, :description, :debit, :credit, :currency, :balance, :reference_id); ]]>
+							</db:sql>
+						</db:bulk-insert>
+					</batch:aggregator>
+				</batch:step>
+				<batch:step name="Batch_Step1" doc:id="5ac02a1f-341c-4a56-8e68-445a37d6939b" acceptPolicy="ONLY_FAILURES">
+					<batch:aggregator doc:name="Batch Aggregator" doc:id="80f9b4d9-f3d4-4376-a066-2564d8b3b226" streaming="true">
+						<logger level="INFO" doc:name="Logger" doc:id="ff3bcf0e-2ced-404c-a023-93735c6f183b" message="error logged into file"/>
+						<ee:transform doc:name="Transform Message" doc:id="0313f1a7-f571-46d6-b1db-373b3e277646">
+							<ee:message>
+								<ee:set-payload><![CDATA[ %dw 2.0 
+ output application/csv 
+ --- 
+ payload map (item) -> { 
+ 	Transaction_ID : item.Transaction_ID default "UNKNOWN", 
+ 	Account_Number : item.Account_Number default "", 
+ 	Transaction_Date : item.Transaction_Date default "", 
+ 	Description : item.Description default "", 
+ 	Debit : item.Debit default "", 
+ 	Credit : item.Credit default "", 
+ 	Currency : item.Currency default "", 
+ 	Balance : item.Balance default "", 
+ 	Reference : item.Reference default ""
+ } ]]>
+								</ee:set-payload>
+							</ee:message>
+						</ee:transform>
+						<file:write doc:name="Write" doc:id="660240c2-3087-4265-baa2-b4757baa7d47" config-ref="File_Config1" path="#['error_records_' ++ (vars.sourceFile replace '.csv' with '_') ++ now() as String {format: 'yyyy-MM-dd'} ++ '.csv']"/>
+					</batch:aggregator>
+				</batch:step>
+			</batch:process-records>
+			<batch:on-complete>
+				<logger level="INFO" doc:name="Logger" doc:id="5f657e23-ca21-47a2-ba7c-c1e28d2efc40" message="#[%dw 2.0 output application/json var sourceFile = vars.sourceFile --- {'account_number' : (sourceFile replace /bank_statement_/ with '' replace '.csv' with '') }]"/>
+				<http:request doc:name="Request" doc:id="60bf0d7f-c2ef-4e0b-a310-64ea6e798545" config-ref="HTTP_Request_config" path="api/send" responseTimeout="90000">
+					<http:query-params><![CDATA[#[%dw 2.0 
+output application/json 
+var sourceFile = vars.sourceFile 
+--- 
+{ 
+	"account_number" : (sourceFile replace /bank_statement_/ with "" replace ".csv" with "") 
+}]]]>
+					</http:query-params>
+				</http:request>
+				<file:move doc:name="Move" doc:id="81ce9581-4f00-4a1c-bf21-08c3bda79c7d" sourcePath="#[vars.sourceFile]" config-ref="File_Config" targetPath="<archived_folder_path>"/>
+			</batch:on-complete>
+		</batch:job>
+		<error-handler>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="e332eb0b-2d85-43da-9335-7a22e33d5cf3" type="FILE:ACCESS_DENIED, FILE:FILE_LOCK">
+				<logger level="ERROR" doc:name="Logger" doc:id="550b17e2-80c4-432e-be5a-c9187e35dc3e" message="File access error: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="af722095-964d-4391-9d7f-3e9530a1e625">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "File Access Denied", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="5e7a3c3c-5631-4368-8829-81049b0bfda4" type="FILE:CONNECTIVITY, FILE:ILLEGAL_PATH">
+				<logger level="ERROR" doc:name="Logger" doc:id="f2282d38-e5d2-499b-afb5-393406859f3c" message="File connectivity error: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="910120e9-d3c1-42df-b2d8-f5804c09e028">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "File Connectivity error", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="30744173-6a38-48ce-85df-7dee1cf43489" type="ANY">
+				<logger level="INFO" doc:name="Logger" doc:id="ffb93121-cf50-4436-a3d9-559086753862" message="unexpected error: #[error.description]"/>
+				<ee:transform doc:name="Transform Message" doc:id="8637ddf1-1e82-409a-a9bc-7bd73dac8be2">
+					<ee:message>
+						<ee:set-payload>
+							<![CDATA[ %dw 2.0 output application/json --- { message: "Unexpected Error", details: error.description } ]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+</mule>

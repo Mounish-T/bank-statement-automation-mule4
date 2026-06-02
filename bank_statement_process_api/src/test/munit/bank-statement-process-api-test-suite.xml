@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools  http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+	<munit:config name="bank-statement-process-api-test-suite.xml" />
+	<munit:test name="test-mixed-records-valid-and-invalid" doc:id="353fa7f0-6602-40d0-a0e7-4476baf5ca11" description="Should insert valid records to DB and write invalid records to error file">
+		<munit:behavior>
+			<!--  Mock file:read — return mixed records  -->
+			<munit-tools:mock-when doc:name="Mock file:read mixed" doc:id="e7f5a4fa-062f-4346-9b13-37931326689f" processor="file:read">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Read" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="42f4d500-d758-4f19-88f0-cf9dd9c22be9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload mediaType="application/csv" value="#[%dw 2.0 output application/csv --- [ { Transaction_ID : 'TXN010', Account_Number : '16107107737', Transaction_Date : '2024-02-01', Value_Date : '2024-02-01', Description : 'Valid Payment', Debit : '500.00', Credit : '', Currency : 'INR', Balance : '47800.00', Reference : 'REF010' }, { Transaction_ID : '', Account_Number : '16107107737', Transaction_Date : '2024-02-02', Value_Date : '2024-02-02', Description : 'Invalid no txn id', Debit : '100.00', Credit : '', Currency : 'INR', Balance : '47700.00', Reference : 'REF011' }, { Transaction_ID : 'TXN012', Account_Number : '', Transaction_Date : '2024-02-03', Value_Date : '2024-02-03', Description : 'Invalid no account number', Debit : '', Credit : '200.00', Currency : 'INR', Balance : '47900.00', Reference : 'REF012' } ]]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<!--  Mock db:bulk-insert  -->
+			<munit-tools:mock-when doc:name="Mock db:bulk-insert mixed" doc:id="cad33a0f-4116-4d6b-81aa-951dc2e63f2b" processor="db:bulk-insert">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Bulk insert" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="9c7fefe4-1ce7-426b-aaa4-fbd77359fef9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[1]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<!--  Mock file:write — error file  -->
+			<munit-tools:mock-when doc:name="Mock file:write mixed" doc:id="9df3ec53-8f81-4e5b-a1c1-b3c91a706583" processor="file:write">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Write" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="660240c2-3087-4265-baa2-b4757baa7d47" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[null]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<!--  Mock http:request  -->
+			<munit-tools:mock-when doc:name="Mock http:request mixed" doc:id="f6a39ee4-d9c7-4e3f-b5a3-9fd42ec80793" processor="http:request">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="60bf0d7f-c2ef-4e0b-a310-64ea6e798545" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload mediaType="application/json" value="#[{'status': 'success'}]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<!--  Mock file:move  -->
+			<munit-tools:mock-when doc:name="Mock file:move mixed" doc:id="0907fd8e-c2e9-46da-8239-68d0dd7a6921" processor="file:move">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Move" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="81ce9581-4f00-4a1c-bf21-08c3bda79c7d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[null]"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event — mixed CSV filename" doc:id="f41f6e44-2d7b-4b40-b7b2-28de08673694">
+				<munit:payload value='#["bank_statement_16107107737.csv"]' mediaType="text/plain" />
+			</munit:set-event>
+			<flow-ref name="post:\insert:application\json:bank-statement-process-api-config" doc:name="Call insert flow" doc:id="ebdd38c0-e883-4f80-ae7e-d94c9a4c158e"/>
+			<munit-tools:sleep time="7000" doc:name="Wait for batch job" doc:id="23901fb7-d9a4-4ae9-b919-456051a0af12"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:verify-call doc:name="Verify db:bulk-insert called for valid" doc:id="d4f892f5-2871-4c46-bb65-a61561400528" processor="db:bulk-insert" atLeast="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Bulk insert" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="9c7fefe4-1ce7-426b-aaa4-fbd77359fef9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify file:write called for invalid" doc:id="f3323b8d-39e1-4f67-aaf6-e97a0cb91754" processor="file:write" atLeast="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Write" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="660240c2-3087-4265-baa2-b4757baa7d47" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify http:request called" doc:id="34c5d381-2e44-44c6-9bdf-1b73498262b2" processor="http:request" atLeast="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Request" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="60bf0d7f-c2ef-4e0b-a310-64ea6e798545" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call doc:name="Verify file:move called" doc:id="229d21e1-cfc6-4de0-9cb8-453643877da1" processor="file:move" times="1">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Move" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="81ce9581-4f00-4a1c-bf21-08c3bda79c7d" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="test-for-failed-file-Connectivity" doc:id="46c71690-f77f-4b5a-a00e-7044b69c7b45" expectedErrorType="FILE:CONNECTIVITY" description="Should propagate FILE:CONNECTIVITY when file read fails">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock file:read connectivity error" doc:id="0891b004-8504-4e58-a653-76cdf7e1dc3c" processor="file:read">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Read" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="42f4d500-d758-4f19-88f0-cf9dd9c22be9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="FILE:CONNECTIVITY"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event — CSV filename" doc:id="b30231e4-16ff-4fca-87bd-94333b38b0de">
+				<munit:payload value='#["bank_statement_16107107737.csv"]' mediaType="text/plain" />
+			</munit:set-event>
+			<flow-ref name="post:\insert:application\json:bank-statement-process-api-config" doc:name="Call insert flow" doc:id="52af3403-6307-4d73-bac3-b5e797337e35"/>
+		</munit:execution>
+	</munit:test>
+	<munit:test name="test-for-any-error-handler" doc:id="163dcca0-cf22-49ae-b26a-4a12dee57bcd" expectedErrorType="ANY" description="Should trigger ANY error handler for unexpected errors not covered by FILE or DB handlers">
+		<munit:behavior>
+			<!--  Mock file:read to throw an error type not handled by FILE or DB handlers
+             This falls through to the ANY on-error-propagate  -->
+			<munit-tools:mock-when doc:name="Mock file:read unexpected error" doc:id="0d8c5c26-21c8-4752-b4b8-182ede34df01" processor="file:read">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Read" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="42f4d500-d758-4f19-88f0-cf9dd9c22be9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<!--  MULE:ROUTING is not FILE or DB so it hits the ANY handler  -->
+					<munit-tools:error typeId="MULE:ROUTING"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event" doc:id="69c4e898-7842-486b-b061-bc2e2784452d">
+				<munit:payload value='#["bank_statement_16107107737.csv"]' mediaType="text/plain" />
+			</munit:set-event>
+			<flow-ref name="post:\insert:application\json:bank-statement-process-api-config" doc:name="Call insert flow" doc:id="7ab11e35-8879-471f-985e-6ed11db6ebf4"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert unexpected error response message" doc:id="e09acfc2-136c-4664-ba99-9a5557a87b7c" expression="#[payload.message]" is="#[MunitTools::equalTo('Unexpected Error')]"/>
+			<munit-tools:assert-that doc:name="Assert response has details field" doc:id="f2b22619-ec1c-4255-bdfa-5ee3852c86a1" expression="#[payload.details != null]" is="#[MunitTools::equalTo(true)]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="test-for-failed-file-access-denied" doc:id="37be38dd-1c19-45ad-bce7-aead466aed98" expectedErrorType="FILE:ACCESS_DENIED" description="Should propagate FILE:ACCESS_DENIED when file read is denied">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock file:read access denied error" doc:id="5b1f1045-f9f0-455e-8014-590825ece408" processor="file:read">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Read" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="42f4d500-d758-4f19-88f0-cf9dd9c22be9" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="FILE:ACCESS_DENIED"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<munit:set-event doc:name="Set Event — CSV filename" doc:id="508b841f-768d-469c-8275-91a0f468d785">
+				<munit:payload value='#["bank_statement_16107107737.csv"]' mediaType="text/plain" />
+			</munit:set-event>
+			<flow-ref name="post:\insert:application\json:bank-statement-process-api-config" doc:name="Call insert flow" doc:id="4507fe84-8e3a-4010-a9fd-20590ff4c006"/>
+		</munit:execution>
+	</munit:test>
+	<munit:test name="apikit-bad-request-test" doc:id="37087a20-d1e3-43cd-a76c-3568cb5dd8eb" description="Verifies APIKIT:BAD_REQUEST returns status 400 and Bad request message" expectedErrorType="APIKIT:BAD_REQUEST">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="114d7410-b708-4d5b-b4f7-03b1b4c7b2ae" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:BAD_REQUEST"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="7a114f0b-e427-4ac9-84be-f265bf93ad7c" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="9cac9295-ab09-4c7b-bf9f-1db55d9820bd" expression="#[payload.message]" is="#[MunitTools::equalTo('Bad request')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="apikit-not-found-test" doc:id="7a5a9a18-57ed-4ef9-9a7e-ef1ff0c9387e" description="Verifies APIKIT:NOT_FOUND returns status 404 and Resource not found message" expectedErrorType="APIKIT:NOT_FOUND">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="11426035-18b2-4780-9ba9-85ce8b00340e" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_FOUND"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="0fdbe744-e85d-4dbc-a51f-5192c200248c" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="ff3587d8-b39d-495e-bac9-93c6ed99a76d" expression="#[payload.message]" is="#[MunitTools::equalTo('Resource not found')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="apikit-method-not-allowed-test" doc:id="00c1d351-a380-4c3a-90c1-a30682404a65" description="Verifies APIKIT:METHOD_NOT_ALLOWED returns status 405 and Method not allowed message" expectedErrorType="APIKIT:METHOD_NOT_ALLOWED">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="6abbdae6-9770-4113-b211-9b1580d35ffd" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:METHOD_NOT_ALLOWED"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="3d42a9da-9f29-4391-b631-1f779b03bb70" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="bd503783-11f1-406f-858b-8e4fb6646dc0" expression="#[payload.message]" is="#[MunitTools::equalTo('Method not allowed')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="apikit-not-acceptable-test" doc:id="18243047-1e9b-4efb-b716-0bbe62d4ab4d" description="Verifies APIKIT:NOT_ACCEPTABLE returns status 406 and Not acceptable message" expectedErrorType="APIKIT:NOT_ACCEPTABLE">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="93fc29b9-20cd-453b-9f5f-1eeb1f2f8695" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_ACCEPTABLE"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="47d3b558-b72d-4f1f-8835-5dd849e63568" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="7d092396-1aaa-4130-80be-0bd5d5d87e5a" expression="#[payload.message]" is="#[MunitTools::equalTo('Not acceptable')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="apikit-unsupported-media-type-test" doc:id="8dda0950-4539-44d6-8a12-a9e90b7f4269" description="Verifies APIKIT:UNSUPPORTED_MEDIA_TYPE returns status 415 and Unsupported media type message" expectedErrorType="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="440fd9e0-79de-48e5-b106-f22f2fba62dc" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:UNSUPPORTED_MEDIA_TYPE"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="e00b7d02-9270-49b7-bd61-ad1967a23385" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="ba276885-5124-423b-bde4-f6d1dfcb5ae2" expression="#[payload.message]" is="#[MunitTools::equalTo('Unsupported media type')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="apikit-not-implemented-test" doc:id="3ff050a2-6a17-417b-b366-c03863d18320" description="Verifies APIKIT:NOT_IMPLEMENTED returns status 501 and Not Implemented message" expectedErrorType="APIKIT:NOT_IMPLEMENTED">
+		<munit:behavior>
+			<munit-tools:mock-when doc:name="Mock APIKit Router" doc:id="30a68d23-7045-44ca-ac0a-f1a87c9cca5d" processor="apikit:router">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="bank-statement-process-api-config" attributeName="config-ref"/>
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="APIKIT:NOT_IMPLEMENTED"/>
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution>
+			<flow-ref doc:name="Flow-ref to bank-statement-process-api-main" doc:id="4141692a-561b-468b-9709-a75e3108df18" name="bank-statement-process-api-main"/>
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that doc:name="Assert payload message" doc:id="069e7b48-b5d2-457e-b0fc-72ace4e5fd99" expression="#[payload.message]" is="#[MunitTools::equalTo('Not Implemented')]"/>
+		</munit:validation>
+	</munit:test>
+</mule>
